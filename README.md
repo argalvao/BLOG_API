@@ -30,6 +30,8 @@ export GOOGLE_SHEETS_SPREADSHEET_ID="seu_sheet_id"
 export GOOGLE_SERVICE_ACCOUNT_JSON='{"type":"service_account",...}'
 ```
 
+Observação: se a chave privada tiver quebras de linha, mantenha como `\n` no valor da variável.
+
 ## Como executar
 
 No diretório `BLOG_API`:
@@ -91,3 +93,29 @@ Na primeira execução, a API cria automaticamente (ou atualiza) a aba `messages
 - `message`
 - `author`
 - `created_at`
+
+## Deploy no Vercel
+
+1. Instale a CLI:
+
+```bash
+npm i -g vercel
+```
+
+2. No diretório do projeto, faça login e deploy:
+
+```bash
+vercel login
+vercel
+vercel --prod
+```
+
+3. No projeto da Vercel, configure as variáveis de ambiente:
+
+- `GOOGLE_SHEETS_SPREADSHEET_ID`
+- `GOOGLE_SERVICE_ACCOUNT_JSON`
+
+Este projeto já inclui:
+
+- `api/index.py` (entrypoint Python serverless)
+- `vercel.json` (roteamento para a API)
