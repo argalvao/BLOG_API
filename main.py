@@ -1,69 +1,13 @@
 import json
 import os
-import sqlite3
-from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
+
+from google_sheets_store import init_store, list_messages, save_message
 
 
 HOST = os.getenv("HOST", "0.0.0.0")
 PORT = int(os.getenv("PORT", "8080"))
-BASE_DIR = Path(__file__).resolve().parent
-DB_FILE = BASE_DIR / "messages.db"
-
-
-def get_connection():
-    connection = sqlite3.connect(DB_FILE)
-    connection.row_factory = sqlite3.Row
-    return connection
-
-
-def init_database():
-    with get_connection() as connection:
-        connection.execute(
-            """
-            CREATE TABLE IF NOT EXISTS messages (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                message TEXT NOT NULL,
-                author TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            )
-            """
-        )
-        connection.commit()
-
-
-def load_messages():
-    with get_connection() as connection:
-        cursor = connection.execute(
-            "SELECT id, message, author, created_at FROM messages ORDER BY id"
-        )
-        rows = cursor.fetchall()
-
-    return [dict(row) for row in rows]
-
-
-def save_message(message, author):
-    created_at = datetime.now(timezone.utc).isoformat()
-
-    with get_connection() as connection:
-        cursor = connection.execute(
-            """
-            INSERT INTO messages (message, author, created_at)
-            VALUES (?, ?, ?)
-            """,
-            (message, author, created_at),
-        )
-        connection.commit()
-        message_id = cursor.lastrowid
-
-    return {
-        "id": message_id,
-        "message": message,
-        "author": author,
-        "created_at": created_at,
-    }
 
 
 class BlogMessageHandler(BaseHTTPRequestHandler):
@@ -94,7 +38,13 @@ class BlogMessageHandler(BaseHTTPRequestHandler):
             return
 
         if self.path == "/messages":
-            self._send_json({"messages": load_messages()}, HTTPStatus.OK)
+            try:
+                self._send_json({"messages": list_messages()}, HTTPStatus.OK)
+            except Exception as error:
+                self._send_json(
+                    {"error": f"Falha ao buscar mensagens: {error}"},
+                    HTTPStatus.INTERNAL_SERVER_ERROR,
+                )
             return
 
         self._send_json({"error": "Rota não encontrada."}, HTTPStatus.NOT_FOUND)
@@ -134,7 +84,14 @@ class BlogMessageHandler(BaseHTTPRequestHandler):
             )
             return
 
-        new_message = save_message(message.strip(), author.strip())
+        try:
+            new_message = save_message(message.strip(), author.strip())
+        except Exception as error:
+            self._send_json(
+                {"error": f"Falha ao salvar mensagem: {error}"},
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
+            return
 
         self._send_json(
             {
@@ -147,7 +104,7 @@ class BlogMessageHandler(BaseHTTPRequestHandler):
 
 
 def run_server():
-    init_database()
+    init_store()
     server = ThreadingHTTPServer((HOST, PORT), BlogMessageHandler)
     print(f"API executando em http://{HOST}:{PORT}")
     server.serve_forever()
